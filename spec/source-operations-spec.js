@@ -115,6 +115,29 @@ describe("Cooperative selection command publication", () => {
   });
   afterEach(() => editor.destroy());
 
+  it("normalizes out-of-order selections using one set of captured ranges", async () => {
+    const prefix = "a".repeat(65536);
+    editor.setText(`${prefix}\\head\nskip\\middle\nx\\tail`);
+    editor.setSelectedBufferRanges([
+      [
+        [2, 0],
+        [2, 6],
+      ],
+      [
+        [0, 0],
+        [0, prefix.length + 5],
+      ],
+    ]);
+    const selected = editor.getSelectedBufferRanges();
+    const readSelections = spyOn(editor, "getSelectedBufferRanges").and.callThrough();
+
+    await main.slashWorker(3, { target: editor.element });
+
+    expect(editor.getText()).toBe(`${prefix}/head\nskip\\middle\nx/tail`);
+    expect(readSelections.calls.count()).toBe(1);
+    expect(editor.getSelectedBufferRanges()).toEqual(selected);
+  });
+
   it("normalizes a giant selected slash run in one undo step without reading selected text", async () => {
     const source = huge("\\");
     editor.getBuffer().setTextInRange(editor.getBuffer().getRange(), source);
@@ -133,10 +156,12 @@ describe("Cooperative selection command publication", () => {
   it("does not publish a long-running selection or edit after cursor/source changes", async () => {
     const source = huge("x");
     editor.getBuffer().setTextInRange(editor.getBuffer().getRange(), source);
+    const readSelections = spyOn(editor, "getSelectedBufferRanges").and.callThrough();
     const selecting = main.byChar(editor, editor.getLastCursor(), "[a-z]");
     editor.setCursorBufferPosition([0, 12]);
     expect(await selecting).toBe(false);
     expect(editor.getLastSelection().isEmpty()).toBe(true);
+    expect(readSelections.calls.count()).toBeLessThanOrEqual(1);
     editor.selectAll();
     const activeOperations = require("../lib/source-operations");
     const slashEdits = activeOperations.slashEdits;
