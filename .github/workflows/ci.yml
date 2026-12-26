@@ -32,8 +32,6 @@ jobs:
         run: npm run format:check
 
   integration:
-    # Run the Jasmine spec suite inside a real Lumine build; the specs exercise
-    # the editor runtime (text editors, modal panels, and command dispatch).
     name: Lumine integration specs on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -46,7 +44,6 @@ jobs:
       run:
         shell: bash
     env:
-      LUMINE_JASMINE_REPORTER: list
       LUMINE_HOME: ${{ github.workspace }}/.super-select-runtime/home
       LUMINE_DISABLE_SHELLING_OUT_FOR_ENVIRONMENT: "true"
       TEMP: ${{ github.workspace }}/.super-select-runtime/tmp
@@ -89,12 +86,12 @@ jobs:
       - name: Rebuild native modules for Electron
         working-directory: lumine
         run: npm run build
-      - name: Run the Jasmine spec suite
+      - name: Run node:test in the editor
         working-directory: lumine
         timeout-minutes: 20
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum npm start -- --test ../super-select/spec
+            xvfb-run --auto-servernum node script/test-renderer.js ../super-select/test/integration
           else
-            npm start -- --test ../super-select/spec
+            node script/test-renderer.js ../super-select/test/integration
           fi

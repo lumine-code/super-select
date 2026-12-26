@@ -1,13 +1,14 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Super Select custom range tracking", () => {
   let main, editor;
   beforeEach(async () => {
-    jasmine.useRealClock();
     main = (await lumine.packages.activatePackage("super-select")).mainModule;
     editor = await lumine.workspace.open();
   });
   afterEach(() => editor.destroy());
 
-  it("normalizes a large source selection with live trackers and exact undo", async () => {
+  it("normalizes a large source selection with live trackers and exact undo", async (t) => {
     const prefix = "x".repeat(65537);
     const original = prefix + "\\a\\b";
     editor.setText(original);
@@ -21,15 +22,15 @@ describe("Super Select custom range tracking", () => {
       },
     });
     layer.markRange(buffer.getRange(), { invalidate: "never" });
-    const errors = spyOn(lumine.notifications, "addError");
+    const errors = t.mock.method(lumine.notifications, "addError", () => {});
     buffer.clearUndoStack();
     await main.slashWorker(3, { target: editor.getElement() });
-    expect(editor.getText()).toBe(prefix + "/a/b");
-    expect(editor.getSelectedText()).toBe(prefix + "/a/b");
-    expect(calls).toBe(2);
-    expect(errors).not.toHaveBeenCalled();
+    assert.equal(editor.getText(), prefix + "/a/b");
+    assert.equal(editor.getSelectedText(), prefix + "/a/b");
+    assert.equal(calls, 2);
+    assert.equal(errors.mock.callCount(), 0);
     editor.undo();
-    expect(editor.getText()).toBe(original);
-    expect(buffer.undo()).toBe(false);
+    assert.equal(editor.getText(), original);
+    assert.equal(buffer.undo(), false);
   });
 });

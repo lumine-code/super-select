@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("super-select initialization cleanup", () => {
   let pack;
 
@@ -6,7 +8,7 @@ describe("super-select initialization cleanup", () => {
       await lumine.packages.unloadPackage("super-select", { serialize: false });
     pack = lumine.packages.loadPackage("super-select");
     pack.initializeForExternalUse("initialization cleanup spec");
-    expect(pack.mainActivationStarted).toBe(false);
+    assert.equal(pack.mainActivationStarted, false);
   });
 
   afterEach(async () => {
@@ -16,19 +18,17 @@ describe("super-select initialization cleanup", () => {
 
   it("deactivates before activation and can activate afterwards", async () => {
     const scope = pack.lifecycleContext.subscriptions;
-    await expectAsync(pack.deactivate()).toBeResolved();
-    expect(scope.disposed).toBe(true);
+    await assert.doesNotReject(pack.deactivate());
+    assert.equal(scope.disposed, true);
     const active = await lumine.packages.activatePackage("super-select");
-    expect(active.mainActivated).toBe(true);
-    expect(active.lifecycleContext.subscriptions.disposed).toBe(false);
+    assert.equal(active.mainActivated, true);
+    assert.equal(active.lifecycleContext.subscriptions.disposed, false);
   });
 
   it("unloads an initialized main before activation", async () => {
     const scope = pack.lifecycleContext.subscriptions;
-    await expectAsync(
-      lumine.packages.unloadPackage("super-select", { serialize: false }),
-    ).toBeResolved();
-    expect(scope.disposed).toBe(true);
-    expect(lumine.packages.getLoadedPackage("super-select")).toBeUndefined();
+    await assert.doesNotReject(lumine.packages.unloadPackage("super-select", { serialize: false }));
+    assert.equal(scope.disposed, true);
+    assert.equal(lumine.packages.getLoadedPackage("super-select"), undefined);
   });
 });

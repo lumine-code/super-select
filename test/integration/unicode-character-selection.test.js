@@ -1,12 +1,13 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Unicode character selection", () => {
   let editor, editorElement;
 
-  beforeEach(async () => {
-    jasmine.useRealClock();
+  beforeEach(async (t) => {
     for (const name of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
-      spyOn(lumine.shell, name).and.resolveTo();
-    spyOn(lumine.application, "openWindow").and.resolveTo();
-    jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+      t.mock.method(lumine.shell, name, async () => {});
+    t.mock.method(lumine.application, "openWindow", async () => {});
+    globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
     await lumine.packages.activatePackage("super-select");
     editor = await lumine.workspace.open();
     editorElement = lumine.views.getView(editor);
@@ -23,8 +24,8 @@ describe("Unicode character selection", () => {
     editor.setText("𐐀alpha𐐁 beta");
     editor.setCursorBufferPosition([0, 4]);
     await lumine.commands.dispatch(editorElement, "super-select:chars-1");
-    expect(editor.getSelectedText()).toBe("𐐀alpha𐐁");
-    expect(editor.getSelectedBufferRange().serialize()).toEqual([
+    assert.equal(editor.getSelectedText(), "𐐀alpha𐐁");
+    assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
       [0, 0],
       [0, 9],
     ]);
@@ -34,8 +35,8 @@ describe("Unicode character selection", () => {
     editor.setText("𐐀𐐁.alpha-2 outside");
     editor.setCursorBufferPosition([0, 7]);
     await lumine.commands.dispatch(editorElement, "super-select:chars-2");
-    expect(editor.getSelectedText()).toBe("𐐀𐐁.alpha-2");
-    expect(editor.getSelectedBufferRange().serialize()).toEqual([
+    assert.equal(editor.getSelectedText(), "𐐀𐐁.alpha-2");
+    assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
       [0, 0],
       [0, 12],
     ]);
@@ -50,7 +51,7 @@ describe("Unicode character selection", () => {
       editor.setText(text);
       editor.setCursorBufferPosition([0, 0]);
       await lumine.commands.dispatch(editorElement, command);
-      expect(editor.getSelectedText()).toBe(expected);
+      assert.equal(editor.getSelectedText(), expected);
     }
   });
 });

@@ -1,5 +1,7 @@
+const { describe, beforeEach, it, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
 const { TextBuffer } = require("lumine");
-const operations = require("../lib/source-operations");
+const operations = require("../../lib/source-operations");
 
 function huge(text) {
   let source = TextBuffer.createTextSnapshot(text.repeat(65536));
@@ -8,18 +10,19 @@ function huge(text) {
 }
 
 describe("Source-native selection algorithms", () => {
-  beforeEach(() => jasmine.useRealClock());
+  beforeEach(() => {});
 
   it("selects a complete word beyond the native string limit and can cancel it", async () => {
     const source = huge("x");
     const result = await operations.run(operations.chars(source, source.length - 10, "[a-z]"));
-    expect(result).toEqual([[0, source.length]]);
+    assert.deepEqual(result, [[0, source.length]]);
     let checks = 0;
-    await expectAsync(
+    await assert.rejects(
       Promise.resolve().then(() =>
         operations.run(operations.chars(source, 10, "[a-z]"), () => ++checks < 3),
       ),
-    ).toBeRejectedWith(jasmine.objectContaining({ name: "AbortError" }));
+      { name: "AbortError" },
+    );
   });
 
   it("keeps triple-quote global phases at every clipped cursor offset", async () => {
@@ -41,9 +44,7 @@ describe("Source-native selection algorithms", () => {
             const actual = await operations.run(
               operations.quotes(TextBuffer.createTextSnapshot(text), cursor, pattern),
             );
-            expect(actual)
-              .withContext(JSON.stringify([text, cursor, String(pattern)]))
-              .toEqual(expected);
+            assert.deepEqual(actual, expected, JSON.stringify([text, cursor, String(pattern)]));
           }
       }
   });
@@ -51,11 +52,11 @@ describe("Source-native selection algorithms", () => {
   it("finds quotes and nested brackets across a giant source without native whole-range scans", async () => {
     const body = huge("x");
     const quoted = body.replace(0, 0, '"').replace(body.length + 1, body.length + 1, '"');
-    expect(await operations.run(operations.quotes(quoted, 12, /("|')/))).toEqual([
+    assert.deepEqual(await operations.run(operations.quotes(quoted, 12, /("|')/)), [
       [1, body.length + 1],
     ]);
     const bracketed = body.replace(0, 0, "((").replace(body.length + 2, body.length + 2, "))");
-    expect(await operations.run(operations.brackets(bracketed, 12, ["()"]))).toEqual([
+    assert.deepEqual(await operations.run(operations.brackets(bracketed, 12, ["()"])), [
       [2, body.length + 2],
     ]);
   });
@@ -87,7 +88,7 @@ describe("Source-native selection algorithms", () => {
           buffer.setTextInIndependentRanges(
             Array.from(operations.slashEdits(source, [[0, source.length]], requested)).flat(),
           );
-          expect(buffer.getText()).toBe(expected);
+          assert.equal(buffer.getText(), expected);
         } finally {
           buffer.destroy();
         }
@@ -99,23 +100,22 @@ describe("Source-native selection algorithms", () => {
     const offset = text.indexOf("value") + 2;
     const source = TextBuffer.createTextSnapshot(text);
     const result = await operations.run(operations.html(source, offset, true));
-    expect(result.map(([start, end]) => text.slice(start, end))).toEqual([
-      '<span title="a > b">',
-      "</span>",
-    ]);
+    assert.deepEqual(
+      result.map(([start, end]) => text.slice(start, end)),
+      ['<span title="a > b">', "</span>"],
+    );
   });
 });
 
 describe("Cooperative selection command publication", () => {
   let main, editor;
   beforeEach(async () => {
-    jasmine.useRealClock();
     main = (await lumine.packages.activatePackage("super-select")).mainModule;
     editor = await lumine.workspace.open();
   });
   afterEach(() => editor.destroy());
 
-  it("normalizes out-of-order selections using one set of captured ranges", async () => {
+  it("normalizes out-of-order selections using one set of captured ranges", async (t) => {
     const prefix = "a".repeat(65536);
     editor.setText(`${prefix}\\head\nskip\\middle\nx\\tail`);
     editor.setSelectedBufferRanges([
@@ -129,44 +129,46 @@ describe("Cooperative selection command publication", () => {
       ],
     ]);
     const selected = editor.getSelectedBufferRanges();
-    const readSelections = spyOn(editor, "getSelectedBufferRanges").and.callThrough();
+    const readSelections = t.mock.method(editor, "getSelectedBufferRanges");
 
     await main.slashWorker(3, { target: editor.element });
 
-    expect(editor.getText()).toBe(`${prefix}/head\nskip\\middle\nx/tail`);
-    expect(readSelections.calls.count()).toBe(1);
-    expect(editor.getSelectedBufferRanges()).toEqual(selected);
+    assert.equal(editor.getText(), `${prefix}/head\nskip\\middle\nx/tail`);
+    assert.equal(readSelections.mock.callCount(), 1);
+    assert.deepEqual(editor.getSelectedBufferRanges(), selected);
   });
 
-  it("normalizes a giant selected slash run in one undo step without reading selected text", async () => {
+  it("normalizes a giant selected slash run in one undo step without reading selected text", async (t) => {
     const source = huge("\\");
     editor.getBuffer().setTextInRange(editor.getBuffer().getRange(), source);
     editor.selectAll();
     const selection = editor.getLastSelection();
-    const read = spyOn(selection, "getText").and.throwError("Selection must stay a snapshot");
+    const read = t.mock.method(selection, "getText", () => {
+      throw new Error("Selection must stay a snapshot");
+    });
     const result = main.slashWorker(3, { target: editor.element });
-    read.and.callThrough();
+    read.mock.restore();
     await result;
-    expect(editor.getText()).toBe("/");
-    expect(editor.getSelectedText()).toBe("/");
+    assert.equal(editor.getText(), "/");
+    assert.equal(editor.getSelectedText(), "/");
     editor.undo();
-    expect(editor.getBuffer().getLength()).toBe(source.length);
+    assert.equal(editor.getBuffer().getLength(), source.length);
   });
 
-  it("does not publish a long-running selection or edit after cursor/source changes", async () => {
+  it("does not publish a long-running selection or edit after cursor/source changes", async (t) => {
     const source = huge("x");
     editor.getBuffer().setTextInRange(editor.getBuffer().getRange(), source);
-    const readSelections = spyOn(editor, "getSelectedBufferRanges").and.callThrough();
+    const readSelections = t.mock.method(editor, "getSelectedBufferRanges");
     const selecting = main.byChar(editor, editor.getLastCursor(), "[a-z]");
     editor.setCursorBufferPosition([0, 12]);
-    expect(await selecting).toBe(false);
-    expect(editor.getLastSelection().isEmpty()).toBe(true);
-    expect(readSelections.calls.count()).toBeLessThanOrEqual(1);
+    assert.equal(await selecting, false);
+    assert.equal(editor.getLastSelection().isEmpty(), true);
+    assert.ok(readSelections.mock.callCount() <= 1);
     editor.selectAll();
-    const activeOperations = require("../lib/source-operations");
+    const activeOperations = require("../../lib/source-operations");
     const slashEdits = activeOperations.slashEdits;
     let visited = 0;
-    spyOn(activeOperations, "slashEdits").and.callFake(function* (...args) {
+    t.mock.method(activeOperations, "slashEdits", function* (...args) {
       for (const batch of slashEdits(...args)) {
         visited++;
         yield batch;
@@ -174,8 +176,8 @@ describe("Cooperative selection command publication", () => {
     });
     const replacing = main.slashWorker(3, { target: editor.element });
     editor.getBuffer().insert([0, 0], "new");
-    expect(await replacing).toBe(false);
-    expect(editor.getBuffer().getLength()).toBe(source.length + 3);
-    expect(visited).toBeLessThan(1000);
+    assert.equal(await replacing, false);
+    assert.equal(editor.getBuffer().getLength(), source.length + 3);
+    assert.ok(visited < 1000);
   });
 });
